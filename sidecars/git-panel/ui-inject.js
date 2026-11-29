@@ -1,5 +1,5 @@
 (() => {
-  if (globalThis.__agyGit?.version === '1.7.0') return;
+  if (globalThis.__agyGit?.version === '1.8.0') return;
   try { globalThis.__agyGit?.dispose?.(); } catch {}
 
   const STYLE_ID = 'agy-git-styles';
@@ -90,9 +90,9 @@
         align-items: center;
         gap: 5px;
         height: 26px;
-        padding: 0 8px;
+        padding: 0 9px;
         margin-right: 4px;
-        border-radius: 6px;
+        border-radius: 7px;
         border: 1px solid rgba(128, 128, 128, 0.22);
         background: rgba(128, 128, 128, 0.08);
         color: inherit;
@@ -100,12 +100,15 @@
         font-weight: 500;
         cursor: pointer;
         user-select: none;
-        transition: background 0.15s ease, border-color 0.15s ease;
+        transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
         -webkit-app-region: no-drag;
       }
       #${TRIGGER_ID}:hover {
-        background: rgba(128, 128, 128, 0.16);
+        background: rgba(128, 128, 128, 0.17);
         border-color: rgba(128, 128, 128, 0.38);
+      }
+      #${TRIGGER_ID}:active {
+        transform: scale(0.98);
       }
       #${TRIGGER_ID} .agy-git-badge {
         display: inline-flex;
@@ -113,7 +116,7 @@
         justify-content: center;
         min-width: 16px;
         height: 16px;
-        padding: 0 4px;
+        padding: 0 4.5px;
         border-radius: 999px;
         background: #2563eb;
         color: #fff;
@@ -121,68 +124,100 @@
         font-weight: 600;
         line-height: 1;
       }
+      #${TRIGGER_ID} .agy-git-sync-pill {
+        font-size: 10.5px;
+        opacity: 0.78;
+      }
+      @keyframes agyGitPopIn {
+        from { opacity: 0; transform: translateY(-4px) scale(0.985); }
+        to { opacity: 1; transform: translateY(0) scale(1); }
+      }
       #${POPOVER_ID} {
         position: fixed;
         top: 42px;
         right: 14px;
-        width: 440px;
+        width: 456px;
+        max-width: calc(100vw - 24px);
         max-height: calc(100vh - 64px);
         display: flex;
         flex-direction: column;
-        border-radius: 12px;
-        border: 1px solid rgba(128, 128, 128, 0.25);
-        background: var(--vscode-editorWidget-background, #18181b);
+        border-radius: 14px;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        background: rgba(20, 20, 24, 0.94);
+        backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
         color: var(--vscode-foreground, #f4f4f5);
-        box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
+        box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(0, 0, 0, 0.2);
         z-index: 99999;
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
         font-size: 12.5px;
         overflow: hidden;
       }
+      #${POPOVER_ID}.agy-git-anim-in {
+        animation: agyGitPopIn 0.14s cubic-bezier(0.16, 1, 0.3, 1);
+      }
       #${POPOVER_ID}.agy-light {
-        background: #ffffff;
+        background: rgba(255, 255, 255, 0.96);
+        border-color: rgba(0, 0, 0, 0.1);
         color: #18181b;
-        box-shadow: 0 12px 36px rgba(0, 0, 0, 0.14);
+        box-shadow: 0 16px 42px rgba(0, 0, 0, 0.14), 0 0 0 1px rgba(0, 0, 0, 0.04);
       }
       #${POPOVER_ID} * { box-sizing: border-box; }
+      #${POPOVER_ID} ::-webkit-scrollbar { width: 5px; height: 5px; }
+      #${POPOVER_ID} ::-webkit-scrollbar-track { background: transparent; }
+      #${POPOVER_ID} ::-webkit-scrollbar-thumb { background: rgba(128, 128, 128, 0.28); border-radius: 999px; }
+      #${POPOVER_ID} ::-webkit-scrollbar-thumb:hover { background: rgba(128, 128, 128, 0.45); }
       .agy-git-header {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        padding: 10px 12px;
-        border-bottom: 1px solid rgba(128, 128, 128, 0.18);
+        padding: 10px 12px 9px;
+        border-bottom: 1px solid rgba(128, 128, 128, 0.14);
         gap: 8px;
       }
       .agy-git-title-group {
         display: flex;
         align-items: center;
-        gap: 6px;
+        gap: 7px;
         min-width: 0;
         flex: 1;
       }
       .agy-git-repo-name {
-        font-weight: 600;
+        font-weight: 650;
         font-size: 13px;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
         cursor: pointer;
+        padding: 2px 5px;
+        margin-left: -5px;
+        border-radius: 6px;
+        transition: background 0.12s ease;
+      }
+      .agy-git-repo-name:hover {
+        background: rgba(128, 128, 128, 0.14);
       }
       .agy-git-branch-pill {
         display: inline-flex;
         align-items: center;
         gap: 4px;
-        padding: 2px 7px;
+        padding: 2px 8px;
         border-radius: 999px;
         background: rgba(56, 189, 248, 0.14);
+        border: 1px solid rgba(56, 189, 248, 0.22);
         color: #38bdf8;
         font-size: 11px;
-        font-weight: 500;
+        font-weight: 550;
         cursor: pointer;
         flex-shrink: 0;
+        transition: background 0.12s ease;
+      }
+      .agy-git-branch-pill:hover {
+        background: rgba(56, 189, 248, 0.22);
       }
       #${POPOVER_ID}.agy-light .agy-git-branch-pill {
-        background: rgba(37, 99, 235, 0.1);
+        background: rgba(37, 99, 235, 0.08);
+        border-color: rgba(37, 99, 235, 0.18);
         color: #2563eb;
       }
       .agy-git-icon-btn {
@@ -197,18 +232,23 @@
         color: inherit;
         font-size: 11.5px;
         cursor: pointer;
-        opacity: 0.82;
+        opacity: 0.78;
+        transition: background 0.12s ease, opacity 0.12s ease;
       }
-      .agy-git-icon-btn:hover {
+      .agy-git-icon-btn:hover:not(:disabled) {
         background: rgba(128, 128, 128, 0.15);
         opacity: 1;
+      }
+      .agy-git-icon-btn:disabled {
+        opacity: 0.35;
+        cursor: not-allowed;
       }
       .agy-git-toolbar {
         display: flex;
         align-items: center;
-        gap: 6px;
-        padding: 8px 12px;
-        border-bottom: 1px solid rgba(128, 128, 128, 0.14);
+        gap: 5px;
+        padding: 7px 12px;
+        border-bottom: 1px solid rgba(128, 128, 128, 0.12);
       }
       .agy-git-btn {
         display: inline-flex;
@@ -216,20 +256,22 @@
         justify-content: center;
         gap: 4px;
         height: 26px;
-        padding: 0 9px;
-        border-radius: 6px;
-        border: 1px solid rgba(128, 128, 128, 0.24);
-        background: rgba(128, 128, 128, 0.08);
+        padding: 0 10px;
+        border-radius: 7px;
+        border: 1px solid rgba(128, 128, 128, 0.22);
+        background: rgba(128, 128, 128, 0.09);
         color: inherit;
         font-size: 11.5px;
         font-weight: 500;
         cursor: pointer;
+        transition: background 0.12s ease, border-color 0.12s ease;
       }
       .agy-git-btn:hover:not(:disabled) {
         background: rgba(128, 128, 128, 0.18);
+        border-color: rgba(128, 128, 128, 0.36);
       }
       .agy-git-btn:disabled {
-        opacity: 0.45;
+        opacity: 0.42;
         cursor: not-allowed;
       }
       .agy-git-btn-primary {
@@ -239,38 +281,50 @@
       }
       .agy-git-btn-primary:hover:not(:disabled) {
         background: #1d4ed8;
+        border-color: #1d4ed8;
       }
       .agy-git-body {
         overflow-y: auto;
-        padding: 10px 12px;
+        padding: 10px 12px 12px;
         display: flex;
         flex-direction: column;
         gap: 10px;
         flex: 1;
       }
+      .agy-git-card {
+        padding: 9px 10px;
+        border-radius: 9px;
+        border: 1px solid rgba(128, 128, 128, 0.16);
+        background: rgba(128, 128, 128, 0.04);
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
       .agy-git-input, .agy-git-textarea {
         width: 100%;
         border-radius: 7px;
-        border: 1px solid rgba(128, 128, 128, 0.28);
+        border: 1px solid rgba(128, 128, 128, 0.24);
         background: rgba(128, 128, 128, 0.07);
         color: inherit;
         font-family: inherit;
         font-size: 12px;
-        padding: 7px 9px;
+        padding: 6px 9px;
         outline: none;
+        transition: border-color 0.15s ease, background 0.15s ease;
       }
       .agy-git-input:focus, .agy-git-textarea:focus {
         border-color: #3b82f6;
+        background: rgba(128, 128, 128, 0.1);
       }
       .agy-git-textarea {
         resize: vertical;
-        min-height: 58px;
-        line-height: 1.4;
+        min-height: 60px;
+        line-height: 1.45;
       }
       .agy-git-commit-actions {
         display: flex;
         gap: 6px;
-        margin-top: 6px;
+        margin-top: 2px;
       }
       .agy-git-section-hdr {
         display: flex;
@@ -278,8 +332,7 @@
         justify-content: space-between;
         font-size: 11px;
         font-weight: 600;
-        text-transform: uppercase;
-        letter-spacing: 0.03em;
+        letter-spacing: 0.02em;
         opacity: 0.72;
         margin-bottom: 4px;
       }
@@ -292,25 +345,33 @@
         display: flex;
         align-items: center;
         gap: 6px;
-        padding: 4px 6px;
-        border-radius: 6px;
+        padding: 5px 7px;
+        border-radius: 7px;
         cursor: pointer;
+        transition: background 0.1s ease;
       }
       .agy-git-file-row:hover {
         background: rgba(128, 128, 128, 0.12);
       }
+      .agy-git-file-row.active {
+        background: rgba(59, 130, 246, 0.14);
+      }
       .agy-git-file-status {
         font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-        font-size: 11px;
+        font-size: 10.5px;
         font-weight: 700;
-        width: 16px;
+        width: 18px;
+        height: 18px;
+        line-height: 18px;
+        border-radius: 4px;
+        background: rgba(128, 128, 128, 0.12);
         text-align: center;
         flex-shrink: 0;
       }
-      .agy-git-st-M { color: #f59e0b; }
-      .agy-git-st-A { color: #22c55e; }
-      .agy-git-st-D { color: #ef4444; }
-      .agy-git-st-Q { color: #38bdf8; }
+      .agy-git-st-M { color: #f59e0b; background: rgba(245, 158, 11, 0.12); }
+      .agy-git-st-A { color: #22c55e; background: rgba(34, 197, 94, 0.12); }
+      .agy-git-st-D { color: #ef4444; background: rgba(239, 68, 68, 0.12); }
+      .agy-git-st-Q { color: #38bdf8; background: rgba(56, 189, 248, 0.12); }
       .agy-git-file-name {
         flex: 1;
         min-width: 0;
@@ -318,6 +379,18 @@
         text-overflow: ellipsis;
         white-space: nowrap;
         font-size: 12px;
+        display: flex;
+        align-items: baseline;
+        gap: 4px;
+      }
+      .agy-git-file-base {
+        font-weight: 500;
+      }
+      .agy-git-file-dir {
+        font-size: 11px;
+        opacity: 0.5;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
       .agy-git-file-actions {
         display: flex;
@@ -326,72 +399,100 @@
         flex-shrink: 0;
       }
       .agy-git-diff-box {
-        border-radius: 7px;
-        border: 1px solid rgba(128, 128, 128, 0.22);
-        background: rgba(0, 0, 0, 0.22);
-        padding: 8px;
+        border-radius: 8px;
+        border: 1px solid rgba(128, 128, 128, 0.2);
+        background: rgba(0, 0, 0, 0.28);
+        padding: 6px 0;
         font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
         font-size: 11px;
-        line-height: 1.45;
-        max-height: 190px;
+        line-height: 1.48;
+        max-height: 220px;
         overflow: auto;
-        white-space: pre;
       }
       #${POPOVER_ID}.agy-light .agy-git-diff-box {
-        background: #f4f4f5;
+        background: #f8fafc;
       }
+      .agy-git-diff-line {
+        padding: 0 9px;
+        white-space: pre;
+        min-width: max-content;
+      }
+      .agy-git-diff-add { background: rgba(34, 197, 94, 0.14); color: #86efac; }
+      .agy-git-diff-del { background: rgba(239, 68, 68, 0.14); color: #fca5a5; }
+      .agy-git-diff-hunk { background: rgba(56, 189, 248, 0.1); color: #7dd3fc; }
+      .agy-git-diff-meta { opacity: 0.58; }
+      #${POPOVER_ID}.agy-light .agy-git-diff-add { background: rgba(34, 197, 94, 0.14); color: #15803d; }
+      #${POPOVER_ID}.agy-light .agy-git-diff-del { background: rgba(239, 68, 68, 0.13); color: #b91c1c; }
+      #${POPOVER_ID}.agy-light .agy-git-diff-hunk { background: rgba(37, 99, 235, 0.08); color: #1d4ed8; }
       .agy-git-msg-err {
-        padding: 6px 9px;
-        border-radius: 6px;
-        background: rgba(239, 68, 68, 0.14);
+        padding: 7px 10px;
+        border-radius: 8px;
+        border: 1px solid rgba(239, 68, 68, 0.28);
+        background: rgba(239, 68, 68, 0.12);
         color: #f87171;
         font-size: 11.5px;
         word-break: break-word;
       }
       .agy-git-msg-ok {
-        padding: 6px 9px;
-        border-radius: 6px;
-        background: rgba(34, 197, 94, 0.14);
+        padding: 7px 10px;
+        border-radius: 8px;
+        border: 1px solid rgba(34, 197, 94, 0.25);
+        background: rgba(34, 197, 94, 0.12);
         color: #4ade80;
         font-size: 11.5px;
         word-break: break-word;
       }
-      #${POPOVER_ID}.agy-light .agy-git-msg-ok { color: #16a34a; }
+      #${POPOVER_ID}.agy-light .agy-git-msg-ok { color: #15803d; }
       #${POPOVER_ID}.agy-light .agy-git-msg-err { color: #dc2626; }
+      .agy-git-tabs-wrap {
+        padding: 6px 12px;
+        border-bottom: 1px solid rgba(128, 128, 128, 0.14);
+      }
       .agy-git-tabs {
-        display: flex;
-        padding: 0 12px;
-        gap: 4px;
-        border-bottom: 1px solid rgba(128, 128, 128, 0.16);
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        padding: 3px;
+        gap: 3px;
+        border-radius: 8px;
+        background: rgba(128, 128, 128, 0.1);
       }
       .agy-git-tab {
-        padding: 7px 10px;
-        font-size: 12px;
+        padding: 5px 6px;
+        font-size: 11.5px;
         font-weight: 500;
         border: none;
-        border-bottom: 2px solid transparent;
+        border-radius: 6px;
         background: transparent;
         color: inherit;
-        opacity: 0.65;
+        opacity: 0.68;
         cursor: pointer;
+        transition: background 0.12s ease, opacity 0.12s ease;
+        white-space: nowrap;
       }
       .agy-git-tab:hover { opacity: 0.95; }
       .agy-git-tab.active {
         opacity: 1;
-        border-bottom-color: #3b82f6;
+        background: rgba(255, 255, 255, 0.12);
         font-weight: 600;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+      }
+      #${POPOVER_ID}.agy-light .agy-git-tab.active {
+        background: #ffffff;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
       }
       .agy-git-commit-item {
-        padding: 7px 8px;
-        border-radius: 7px;
+        padding: 8px 9px;
+        border-radius: 8px;
         border: 1px solid rgba(128, 128, 128, 0.16);
         background: rgba(128, 128, 128, 0.04);
         display: flex;
         flex-direction: column;
-        gap: 4px;
+        gap: 5px;
+        transition: background 0.12s ease, border-color 0.12s ease;
       }
       .agy-git-commit-item:hover {
         background: rgba(128, 128, 128, 0.09);
+        border-color: rgba(128, 128, 128, 0.28);
       }
       .agy-git-hash {
         font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -402,8 +503,8 @@
       }
       .agy-git-ref-pill {
         font-size: 10px;
-        padding: 1px 5px;
-        border-radius: 4px;
+        padding: 1px 6px;
+        border-radius: 999px;
         background: rgba(56, 189, 248, 0.14);
         color: #38bdf8;
       }
@@ -431,6 +532,25 @@
       .replaceAll('"', '&quot;');
   }
 
+  function formatDiffHtml(diffText) {
+    return String(diffText || '')
+      .split('\n')
+      .map(line => {
+        let cls = 'agy-git-diff-line';
+        if (line.startsWith('+++') || line.startsWith('---') || line.startsWith('diff ') || line.startsWith('index ')) {
+          cls += ' agy-git-diff-meta';
+        } else if (line.startsWith('+')) {
+          cls += ' agy-git-diff-add';
+        } else if (line.startsWith('-')) {
+          cls += ' agy-git-diff-del';
+        } else if (line.startsWith('@@')) {
+          cls += ' agy-git-diff-hunk';
+        }
+        return `<div class="${cls}">${escapeHtml(line) || ' '}</div>`;
+      })
+      .join('');
+  }
+
   function renderTrigger() {
     const anchor = document.querySelector('[data-testid="titlebar-more-actions"]');
     if (!anchor || !anchor.parentElement) return;
@@ -439,7 +559,7 @@
       btn = document.createElement('button');
       btn.id = TRIGGER_ID;
       btn.type = 'button';
-      btn.title = 'Git Control (暂存 / 提交 / Push)';
+      btn.title = 'Git Control (暂存 / 提交 / Push / Esc 关闭)';
       btn.addEventListener('click', async (e) => {
         e.stopPropagation();
         state.open = !state.open;
@@ -451,7 +571,8 @@
     const st = state.status;
     const branchText = st?.branch ? st.branch : 'Git';
     const totalChanges = st ? (st.staged.length + st.unstaged.length) : 0;
-    const renderKey = `${branchText}:${totalChanges}`;
+    const syncTag = st ? `${st.ahead ? `↑${st.ahead}` : ''}${st.behind ? `↓${st.behind}` : ''}` : '';
+    const renderKey = `${branchText}:${totalChanges}:${syncTag}`;
     if (btn.dataset.renderKey === renderKey) return;
     btn.dataset.renderKey = renderKey;
     btn.innerHTML = `
@@ -462,6 +583,7 @@
         <path d="M18 9a9 9 0 0 1-9 9"></path>
       </svg>
       <span style="max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(branchText)}</span>
+      ${syncTag ? `<span class="agy-git-sync-pill">${escapeHtml(syncTag)}</span>` : ''}
       ${totalChanges > 0 ? `<span class="agy-git-badge">${totalChanges}</span>` : ''}
     `;
   }
@@ -573,10 +695,17 @@
   function renderFileRow(item, isStaged) {
     const cls = item.status === '?' ? 'Q' : (['M', 'A', 'D'].includes(item.status) ? item.status : 'M');
     const confirming = !isStaged && state.confirmDiscard === item.path;
+    const isActiveDiff = state.diffTarget && state.diffTarget.path === item.path && state.diffTarget.staged === isStaged;
+    const slashIdx = item.path.lastIndexOf('/');
+    const baseName = slashIdx >= 0 ? item.path.slice(slashIdx + 1) : item.path;
+    const dirName = slashIdx >= 0 ? item.path.slice(0, slashIdx) : '';
     return `
-      <div class="agy-git-file-row" data-diff-path="${escapeHtml(item.path)}" data-diff-staged="${isStaged ? '1' : '0'}">
+      <div class="agy-git-file-row ${isActiveDiff ? 'active' : ''}" data-diff-path="${escapeHtml(item.path)}" data-diff-staged="${isStaged ? '1' : '0'}">
         <span class="agy-git-file-status agy-git-st-${cls}">${escapeHtml(item.status)}</span>
-        <span class="agy-git-file-name" title="${escapeHtml(item.path)}">${escapeHtml(item.path)}</span>
+        <span class="agy-git-file-name" title="${escapeHtml(item.path)}">
+          <span class="agy-git-file-base">${escapeHtml(baseName)}</span>
+          ${dirName ? `<span class="agy-git-file-dir">${escapeHtml(dirName)}</span>` : ''}
+        </span>
         <div class="agy-git-file-actions">
           ${!isStaged ? (
             confirming
@@ -598,13 +727,14 @@
       if (pop) pop.remove();
       return;
     }
+    const isFreshOpen = !pop;
     if (!pop) {
       pop = document.createElement('div');
       pop.id = POPOVER_ID;
       pop.addEventListener('click', (e) => e.stopPropagation());
       document.body.appendChild(pop);
     }
-    pop.className = isLightTheme() ? 'agy-light' : '';
+    pop.className = `${isLightTheme() ? 'agy-light' : ''}${isFreshOpen ? ' agy-git-anim-in' : ''}`.trim();
     const prevBodyScrollTop = pop.querySelector('.agy-git-body')?.scrollTop || 0;
 
     const st = state.status;
@@ -682,11 +812,13 @@
             </div>
           </div>
         ` : ''}
-        <div class="agy-git-tabs">
-          <button class="agy-git-tab ${state.tab === 'changes' ? 'active' : ''}" data-tab="changes">变更 (${st.staged.length + st.unstaged.length})</button>
-          <button class="agy-git-tab ${state.tab === 'history' ? 'active' : ''}" data-tab="history">历史</button>
-          <button class="agy-git-tab ${state.tab === 'tags' ? 'active' : ''}" data-tab="tags">Tag${state.tags.length ? ` (${state.tags.length})` : ''}</button>
-          <button class="agy-git-tab ${state.tab === 'workflows' ? 'active' : ''}" data-tab="workflows">工作流</button>
+        <div class="agy-git-tabs-wrap">
+          <div class="agy-git-tabs">
+            <button class="agy-git-tab ${state.tab === 'changes' ? 'active' : ''}" data-tab="changes">变更 (${st.staged.length + st.unstaged.length})</button>
+            <button class="agy-git-tab ${state.tab === 'history' ? 'active' : ''}" data-tab="history">历史${st.behind ? ` ↓${st.behind}` : ''}</button>
+            <button class="agy-git-tab ${state.tab === 'tags' ? 'active' : ''}" data-tab="tags">Tag${state.tags.length ? ` (${state.tags.length})` : ''}</button>
+            <button class="agy-git-tab ${state.tab === 'workflows' ? 'active' : ''}" data-tab="workflows">工作流</button>
+          </div>
         </div>
       ` : ''}
 
@@ -766,10 +898,10 @@
           ${state.diffTarget ? `
             <div>
               <div class="agy-git-section-hdr">
-                <span>Diff: ${escapeHtml(state.diffTarget.path)} (${state.diffTarget.staged ? '已暂存' : '工作区'})</span>
+                <span>Diff · ${escapeHtml(state.diffTarget.path)} (${state.diffTarget.staged ? '已暂存' : '工作区'})</span>
                 <button class="agy-git-icon-btn" id="agy-git-close-diff">关闭</button>
               </div>
-              <div class="agy-git-diff-box">${escapeHtml(state.diffTarget.text)}</div>
+              <div class="agy-git-diff-box">${formatDiffHtml(state.diffTarget.text)}</div>
             </div>
           ` : ''}
         ` : ''}
@@ -795,7 +927,7 @@
                 <span>提交详情: ${escapeHtml(state.selectedCommit.shortHash)}</span>
                 <button class="agy-git-icon-btn" id="agy-git-close-commit">关闭</button>
               </div>
-              <div class="agy-git-diff-box">${escapeHtml(state.selectedCommit.detail)}</div>
+              <div class="agy-git-diff-box" style="padding:7px 9px;white-space:pre-wrap;">${escapeHtml(state.selectedCommit.detail)}</div>
             </div>
           ` : ''}
           ${state.historyView === 'local' ? `
@@ -1503,7 +1635,19 @@
       renderPopover();
     }
   };
+  const keydownHandler = (e) => {
+    if (e.key === 'Escape' && state.open) {
+      if (state.diffTarget) {
+        state.diffTarget = null;
+        renderPopover();
+      } else {
+        state.open = false;
+        renderPopover();
+      }
+    }
+  };
   document.addEventListener('click', docClickHandler);
+  document.addEventListener('keydown', keydownHandler);
 
   injectStyles();
   renderTrigger();
@@ -1517,10 +1661,11 @@
   }, 2000);
 
   globalThis.__agyGit = {
-    version: '1.7.0',
+    version: '1.8.0',
     dispose() {
       clearInterval(timer);
       document.removeEventListener('click', docClickHandler);
+      document.removeEventListener('keydown', keydownHandler);
       document.getElementById(TRIGGER_ID)?.remove();
       document.getElementById(POPOVER_ID)?.remove();
       document.getElementById(STYLE_ID)?.remove();
