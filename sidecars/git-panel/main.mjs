@@ -14,6 +14,7 @@ import {
   deleteTag,
   discardFile,
   discoverWorkspaceRepo,
+  fetchAiModels,
   fetchChanges,
   generateCommitMessage,
   getCommitDetail,
@@ -102,7 +103,7 @@ function connectCdp(wsUrl) {
           if (socket.readyState !== WebSocket.OPEN) return Promise.reject(new Error('CDP closed'));
           return new Promise((res, rej) => {
             const id = ++seq;
-            const t = setTimeout(() => { pending.delete(id); rej(new Error(`${method} timeout`)); }, 10000);
+            const t = setTimeout(() => { pending.delete(id); rej(new Error(`${method} timeout`)); }, 100000);
             pending.set(id, { resolve: res, reject: rej, t });
             socket.send(JSON.stringify({ id, method, params }));
           });
@@ -144,6 +145,7 @@ async function handleRpc(method, params = {}) {
     case 'cancelWorkflow': return cancelWorkflow(params.repo, params.runId);
     case 'triggerWorkflow': return triggerWorkflow(params.repo, params.workflowId, params.ref);
     case 'generateCommitMsg': return generateCommitMessage(params.repo);
+    case 'fetchAiModels': return fetchAiModels(params);
     case 'getAiSettings': return loadSettings().ai;
     case 'saveAiSettings': return saveAiSettings(params.ai);
     default: throw new Error(`未知操作: ${method}`);
@@ -301,7 +303,7 @@ async function pollCdp() {
       } else {
         try {
           const chk = await clients.get(target.id).client.send('Runtime.evaluate', {
-            expression: `Boolean(globalThis.__agyGit?.version === '1.8.0')`,
+            expression: `Boolean(globalThis.__agyGit?.version === '1.9.0')`,
             returnByValue: true
           });
           if (chk?.result?.value !== true) {

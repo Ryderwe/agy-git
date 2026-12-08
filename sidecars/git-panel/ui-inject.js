@@ -1,5 +1,5 @@
 (() => {
-  if (globalThis.__agyGit?.version === '1.8.0') return;
+  if (globalThis.__agyGit?.version === '1.9.0') return;
   try { globalThis.__agyGit?.dispose?.(); } catch {}
 
   const STYLE_ID = 'agy-git-styles';
@@ -27,7 +27,7 @@
       const timer = setTimeout(() => {
         pending.delete(id);
         reject(new Error('操作超时'));
-      }, 65000);
+      }, 100000);
       pending.set(id, { resolve, reject, timer });
       try {
         globalThis.__agyGitHost(JSON.stringify({ id, method, params }));
@@ -75,7 +75,9 @@
     showCreateRemote: false,
     nonGitWorkspace: '',
     remoteForm: { name: '', visibility: 'private', description: '', url: '' },
-    aiSettings: { baseUrl: '', apiKey: '', model: '', language: 'zh-CN', scope: 'all' },
+    aiSettings: { baseUrl: '', apiKey: '', model: '', language: 'zh-CN', scope: 'all', reasoningEffort: 'auto' },
+    aiModels: [],
+    aiModelsLoading: false,
     newBranchName: '',
     confirmDiscard: ''
   };
@@ -842,7 +844,7 @@
               </div>
             </div>
             ${state.showAiSettings ? `
-              <div style="padding:8px;margin-bottom:6px;border-radius:7px;border:1px solid rgba(128,128,128,0.22);background:rgba(128,128,128,0.05);display:flex;flex-direction:column;gap:5px;">
+              <div class="agy-git-card" style="margin-bottom:6px;">
                 <div style="font-size:11px;opacity:0.75;">AI 提交消息设置（支持 /v1/responses、/chat/completions 与 /messages）</div>
                 <div style="display:flex;gap:5px;">
                   <select class="agy-git-input" id="agy-git-ai-lang" title="提交消息语言">
@@ -857,11 +859,27 @@
                     <option value="staged" ${state.aiSettings.scope === 'staged' ? 'selected' : ''}>范围：仅已暂存改动</option>
                   </select>
                 </div>
+                <select class="agy-git-input" id="agy-git-ai-effort" title="调节模型思考度 (Reasoning Effort)">
+                  <option value="auto" ${(state.aiSettings.reasoningEffort || 'auto') === 'auto' ? 'selected' : ''}>思考度：默认（不指定）</option>
+                  <option value="none" ${state.aiSettings.reasoningEffort === 'none' ? 'selected' : ''}>思考度：关闭 (none)</option>
+                  <option value="minimal" ${state.aiSettings.reasoningEffort === 'minimal' ? 'selected' : ''}>思考度：极低 (minimal)</option>
+                  <option value="low" ${state.aiSettings.reasoningEffort === 'low' ? 'selected' : ''}>思考度：低 (low)</option>
+                  <option value="medium" ${state.aiSettings.reasoningEffort === 'medium' ? 'selected' : ''}>思考度：中 (medium)</option>
+                  <option value="high" ${state.aiSettings.reasoningEffort === 'high' ? 'selected' : ''}>思考度：高 (high)</option>
+                  <option value="xhigh" ${state.aiSettings.reasoningEffort === 'xhigh' ? 'selected' : ''}>思考度：极高 (xhigh)</option>
+                </select>
                 <input class="agy-git-input" id="agy-git-ai-url" placeholder="Base URL，如 https://api.openai.com/v1" value="${escapeHtml(state.aiSettings.baseUrl)}" />
-                <div style="display:flex;gap:5px;">
-                  <input class="agy-git-input" type="password" id="agy-git-ai-key" placeholder="API Key（本地 Ollama 可留空）" value="${escapeHtml(state.aiSettings.apiKey)}" />
-                  <input class="agy-git-input" style="width:120px;" id="agy-git-ai-model" placeholder="模型名" value="${escapeHtml(state.aiSettings.model)}" />
+                <input class="agy-git-input" type="password" id="agy-git-ai-key" placeholder="API Key（本地 Ollama 可留空）" value="${escapeHtml(state.aiSettings.apiKey)}" />
+                <div style="display:flex;gap:5px;align-items:center;">
+                  <input class="agy-git-input" style="flex:1;" id="agy-git-ai-model" placeholder="模型名（可直接填写或拉取选择）" value="${escapeHtml(state.aiSettings.model)}" />
+                  <button class="agy-git-btn" id="agy-git-ai-fetch-models" ${state.aiModelsLoading ? 'disabled' : ''}>${state.aiModelsLoading ? '拉取中…' : '↻ 拉取模型'}</button>
                 </div>
+                ${state.aiModels.length ? `
+                  <select class="agy-git-input" id="agy-git-ai-model-select" title="从拉取的模型列表中选择">
+                    <option value="">-- 从中转站选择模型 (${state.aiModels.length} 个可用) --</option>
+                    ${state.aiModels.map(m => `<option value="${escapeHtml(m)}" ${state.aiSettings.model === m ? 'selected' : ''}>${escapeHtml(m)}</option>`).join('')}
+                  </select>
+                ` : ''}
                 <div style="display:flex;justify-content:flex-end;gap:5px;">
                   <button class="agy-git-btn" id="agy-git-ai-cancel">取消</button>
                   <button class="agy-git-btn agy-git-btn-primary" id="agy-git-ai-save">保存</button>
@@ -1179,6 +1197,15 @@
       }
     });
 
+    const readAiFormDraft = () => ({
+      baseUrl: pop.querySelector('#agy-git-ai-url')?.value ?? state.aiSettings.baseUrl,
+      apiKey: pop.querySelector('#agy-git-ai-key')?.value ?? state.aiSettings.apiKey,
+      model: pop.querySelector('#agy-git-ai-model')?.value ?? state.aiSettings.model,
+      language: pop.querySelector('#agy-git-ai-lang')?.value ?? state.aiSettings.language,
+      scope: pop.querySelector('#agy-git-ai-scope')?.value ?? state.aiSettings.scope,
+      reasoningEffort: pop.querySelector('#agy-git-ai-effort')?.value ?? state.aiSettings.reasoningEffort ?? 'auto'
+    });
+
     pop.querySelector('#agy-git-toggle-ai-cfg')?.addEventListener('click', async () => {
       state.showAiSettings = !state.showAiSettings;
       if (state.showAiSettings) {
@@ -1187,14 +1214,37 @@
       renderPopover();
     });
     pop.querySelector('#agy-git-ai-cancel')?.addEventListener('click', () => { state.showAiSettings = false; renderPopover(); });
+    pop.querySelector('#agy-git-ai-fetch-models')?.addEventListener('click', async () => {
+      state.aiSettings = readAiFormDraft();
+      state.aiModelsLoading = true;
+      state.error = '';
+      renderPopover();
+      try {
+        const res = await callHost('fetchAiModels', {
+          baseUrl: state.aiSettings.baseUrl,
+          apiKey: state.aiSettings.apiKey
+        });
+        state.aiModels = res?.models || [];
+        if (state.aiModels.length && !state.aiSettings.model) {
+          state.aiSettings.model = state.aiModels[0];
+        }
+        setToast(`已拉取 ${state.aiModels.length} 个模型`);
+      } catch (err) {
+        state.error = err.message;
+      } finally {
+        state.aiModelsLoading = false;
+        renderPopover();
+      }
+    });
+    pop.querySelector('#agy-git-ai-model-select')?.addEventListener('change', (e) => {
+      const picked = e.target.value;
+      if (!picked) return;
+      state.aiSettings = { ...readAiFormDraft(), model: picked };
+      const modelInput = pop.querySelector('#agy-git-ai-model');
+      if (modelInput) modelInput.value = picked;
+    });
     pop.querySelector('#agy-git-ai-save')?.addEventListener('click', async () => {
-      const next = {
-        baseUrl: pop.querySelector('#agy-git-ai-url')?.value || '',
-        apiKey: pop.querySelector('#agy-git-ai-key')?.value || '',
-        model: pop.querySelector('#agy-git-ai-model')?.value || '',
-        language: pop.querySelector('#agy-git-ai-lang')?.value || 'zh-CN',
-        scope: pop.querySelector('#agy-git-ai-scope')?.value || 'all'
-      };
+      const next = readAiFormDraft();
       try {
         state.aiSettings = await callHost('saveAiSettings', { ai: next });
         state.showAiSettings = false;
@@ -1661,7 +1711,7 @@
   }, 2000);
 
   globalThis.__agyGit = {
-    version: '1.8.0',
+    version: '1.9.0',
     dispose() {
       clearInterval(timer);
       document.removeEventListener('click', docClickHandler);

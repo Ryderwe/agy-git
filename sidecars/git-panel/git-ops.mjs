@@ -22,12 +22,13 @@ export function loadSettings() {
           apiKey: typeof parsed.ai.apiKey === 'string' ? parsed.ai.apiKey : '',
           model: typeof parsed.ai.model === 'string' ? parsed.ai.model : '',
           language: typeof parsed.ai.language === 'string' && parsed.ai.language ? parsed.ai.language : 'zh-CN',
-          scope: parsed.ai.scope === 'staged' ? 'staged' : 'all'
-        } : { baseUrl: '', apiKey: '', model: '', language: 'zh-CN', scope: 'all' }
+          scope: parsed.ai.scope === 'staged' ? 'staged' : 'all',
+          reasoningEffort: ['auto', 'none', 'minimal', 'low', 'medium', 'high', 'xhigh'].includes(parsed.ai.reasoningEffort) ? parsed.ai.reasoningEffort : 'auto'
+        } : { baseUrl: '', apiKey: '', model: '', language: 'zh-CN', scope: 'all', reasoningEffort: 'auto' }
       };
     }
   } catch {}
-  return { lastRepo: '', recentRepos: [], ai: { baseUrl: '', apiKey: '', model: '', language: 'zh-CN', scope: 'all' } };
+  return { lastRepo: '', recentRepos: [], ai: { baseUrl: '', apiKey: '', model: '', language: 'zh-CN', scope: 'all', reasoningEffort: 'auto' } };
 }
 
 export function saveSettings(next) {
@@ -39,6 +40,9 @@ export function saveSettings(next) {
 
 export function saveAiSettings(ai) {
   const cur = loadSettings();
+  const effort = ['auto', 'none', 'minimal', 'low', 'medium', 'high', 'xhigh'].includes(ai?.reasoningEffort)
+    ? ai.reasoningEffort
+    : 'auto';
   const next = {
     ...cur,
     ai: {
@@ -46,7 +50,8 @@ export function saveAiSettings(ai) {
       apiKey: String(ai?.apiKey || '').trim(),
       model: String(ai?.model || '').trim(),
       language: String(ai?.language || 'zh-CN').trim() || 'zh-CN',
-      scope: ai?.scope === 'staged' ? 'staged' : 'all'
+      scope: ai?.scope === 'staged' ? 'staged' : 'all',
+      reasoningEffort: effort
     }
   };
   saveSettings(next);
@@ -653,6 +658,151 @@ export async function triggerWorkflow(repoPath, workflowId, ref = '') {
   return listWorkflowRuns(root);
 }
 
+function normalizeApiBase(rawUrl) {
+  const clean = String(rawUrl || '').trim().replace(/\/+$/, '');
+  if (!clean) return '';
+  return /\/v1$/i.test(clean) ? clean : `${clean}/v1`;
+}
+
+export async function fetchAiModels({ baseUrl = '', apiKey = '' } = {}) {
+  const saved = loadSettings().ai || {};
+  const rawBase = String(baseUrl || saved.baseUrl || (apiKey || saved.apiKey || process.env.OPENAI_API_KEY ? 'https://api.openai.com/v1' : '')).trim();
+  const apiBase = normalizeApiBase(rawBase);
+  if (!apiBase) throw new Error('请先填写 Base URL');
+  const key = String(apiKey || saved.apiKey || process.env.OPENAI_API_KEY || '').trim();
+  const headers = { 'Accept': 'application/json' };
+  if (key) {
+    headers['Authorization'] = `Bearer ${key}`;
+    headers['x-api-key'] = key;
+  }
+  const res = await fetch(`${apiBase}/models`, {
+    method: 'GET',
+    headers,
+    signal: AbortSignal.timeout(20000)
+  });
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(`拉取模型失败 (${res.status}): ${errText.slice(0, 200)}`);
+  }
+  const data = await res.json();
+  const list = Array.isArray(data?.data) ? data.data : (Array.isArray(data?.models) ? data.models : (Array.isArray(data) ? data : []));
+  const models = [...new Set(
+    list
+      .map(item => (typeof item === 'string' ? item : (item?.id || item?.name || '')))
+      .map(s => String(s || '').trim())
+      .filter(Boolean)
+  )].sort((a, b) => a.localeCompare(b));
+  if (!models.length) {
+    throw new Error('接口未返回可用模型列表');
+  }
+  return { models };
+}
+
+const NOISY_DIFF_RE = /(?:^|\/)(?:package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|Cargo\.lock|poetry\.lock|composer\.lock)$|\.(?:min\.js|min\.css|map|lock|png|jpe?g|gif|webp|ico|pdf|woff2?|ttf|eot|zip|tar|gz)$/i;
+
+async function buildSmartCommitContext(root, st, scope) {
+  const stagedMap = new Map(st.staged.map(f => [f.path, f]));
+  const unstagedMap = new Map(st.unstaged.map(f => [f.path, f]));
+  const allPaths = scope === 'staged'
+    ? [...stagedMap.keys()]
+    : [...new Set([...stagedMap.keys(), ...unstagedMap.keys()])];
+
+  const fileSummaryLines = allPaths.map(p => {
+    const s = stagedMap.get(p)?.status || '.';
+    const u = scope === 'staged' ? '.' : (unstagedMap.get(p)?.status || '.');
+    return `${s}${u} ${p}`;
+  });
+
+  let statText = '';
+  try {
+    const parts = [];
+    if (st.staged.length) {
+      const { stdout } = await runGit(root, ['diff', '--cached', '--stat', '--no-color']);
+      if (stdout.trim()) parts.push(`[Staged Stat]\n${stdout.trim()}`);
+    }
+    if (scope !== 'staged' && st.unstaged.some(f => f.status !== '?')) {
+      const { stdout } = await runGit(root, ['diff', '--stat', '--no-color']);
+      if (stdout.trim()) parts.push(`[Unstaged Stat]\n${stdout.trim()}`);
+    }
+    statText = parts.join('\n\n');
+  } catch {}
+
+  let recentCommits = '';
+  try {
+    const { stdout } = await runGit(root, ['log', '-n', '5', '--pretty=format:- %s']);
+    if (stdout.trim()) recentCommits = stdout.trim();
+  } catch {}
+
+  const fileDiffs = [];
+  for (const filePath of allPaths) {
+    if (NOISY_DIFF_RE.test(filePath)) {
+      fileDiffs.push({ path: filePath, text: `[File: ${filePath}]\n(lockfile/binary/generated asset diff omitted; see file list & --stat)` });
+      continue;
+    }
+    const chunks = [];
+    if (stagedMap.has(filePath)) {
+      try {
+        const { stdout } = await runGit(root, ['diff', '--cached', '--no-color', '-U3', '--', filePath]);
+        if (stdout.trim()) chunks.push(`[Staged Diff]\n${stdout.trim()}`);
+      } catch {}
+    }
+    if (scope !== 'staged' && unstagedMap.has(filePath)) {
+      const stCode = unstagedMap.get(filePath)?.status;
+      if (stCode === '?') {
+        const full = join(root, filePath);
+        if (existsSync(full)) {
+          try {
+            const buf = readFileSync(full);
+            if (buf.includes(0)) {
+              chunks.push('(binary untracked file)');
+            } else {
+              const lines = buf.toString('utf8').split('\n').slice(0, 120);
+              chunks.push(`[New Untracked File Preview]\n${lines.map(l => `+${l}`).join('\n')}`);
+            }
+          } catch {}
+        }
+      } else {
+        try {
+          const { stdout } = await runGit(root, ['diff', '--no-color', '-U3', '--', filePath]);
+          if (stdout.trim()) chunks.push(`[Unstaged Diff]\n${stdout.trim()}`);
+        } catch {}
+      }
+    }
+    if (chunks.length) {
+      fileDiffs.push({ path: filePath, text: `=== File: ${filePath} ===\n${chunks.join('\n')}` });
+    }
+  }
+
+  const TOTAL_BUDGET = 46000;
+  const header = [
+    `Changed Files (${allPaths.length} total, scope=${scope}):`,
+    fileSummaryLines.join('\n'),
+    statText ? `\nDiff Stat:\n${statText}` : '',
+    recentCommits ? `\nRecent Commits (for style reference):\n${recentCommits}` : ''
+  ].filter(Boolean).join('\n');
+
+  let remaining = Math.max(8000, TOTAL_BUDGET - header.length);
+  const perFileFair = Math.max(1800, Math.floor(remaining / Math.max(1, fileDiffs.length)));
+  const diffSections = [];
+
+  for (let i = 0; i < fileDiffs.length; i++) {
+    const item = fileDiffs[i];
+    const filesLeft = fileDiffs.length - i;
+    const cap = Math.min(remaining, Math.max(perFileFair, Math.floor(remaining / filesLeft)));
+    if (cap <= 120) {
+      diffSections.push(`=== File: ${item.path} ===\n(truncated due to total prompt budget; refer to --stat above)`);
+      continue;
+    }
+    const piece = item.text.length > cap
+      ? `${item.text.slice(0, cap - 40)}\n... [truncated ${item.text.length - cap + 40} chars]`
+      : item.text;
+    diffSections.push(piece);
+    remaining -= piece.length;
+  }
+
+  return `${header}\n\nDetailed File Diffs:\n${diffSections.join('\n\n')}`;
+}
+
 export async function generateCommitMessage(repoPath) {
   const root = await resolveRepoRoot(repoPath);
   const st = await getStatus(root);
@@ -664,6 +814,9 @@ export async function generateCommitMessage(repoPath) {
   const ai = settings.ai || {};
   const scope = ai.scope === 'staged' ? 'staged' : 'all';
   const language = ai.language || 'zh-CN';
+  const reasoningEffort = ['auto', 'none', 'minimal', 'low', 'medium', 'high', 'xhigh'].includes(ai.reasoningEffort)
+    ? ai.reasoningEffort
+    : 'auto';
   if (scope === 'staged' && !st.staged.length) {
     throw new Error('当前设置为「仅已暂存改动」，但暂存区为空，请先暂存文件或切换为「全部改动」');
   }
@@ -672,28 +825,7 @@ export async function generateCommitMessage(repoPath) {
   const baseUrl = (ai.baseUrl || (apiKey ? 'https://api.openai.com/v1' : '')).replace(/\/+$/, '');
   const model = ai.model || 'gpt-4o-mini';
 
-  let diffText = '';
-  try {
-    if (scope === 'staged') {
-      const { stdout } = await runGit(root, ['diff', '--cached', '--no-color']);
-      diffText = stdout || '';
-    } else {
-      const stagedOut = st.staged.length ? (await runGit(root, ['diff', '--cached', '--no-color'])).stdout : '';
-      const unstagedOut = st.unstaged.length ? (await runGit(root, ['diff', '--no-color'])).stdout : '';
-      const untracked = st.unstaged.filter(f => f.status === '?').map(f => `? ${f.path}`).join('\n');
-      diffText = [
-        stagedOut ? `=== Staged Changes ===\n${stagedOut}` : '',
-        unstagedOut ? `=== Unstaged Changes ===\n${unstagedOut}` : '',
-        untracked ? `=== Untracked Files ===\n${untracked}` : ''
-      ].filter(Boolean).join('\n\n');
-    }
-  } catch {}
-  if (!diffText) {
-    const targetList = scope === 'staged' ? st.staged : [...st.staged, ...st.unstaged];
-    const files = targetList.map(f => `${f.status} ${f.path}`).join('\n');
-    diffText = `Changed files:\n${files}`;
-  }
-  const clippedDiff = diffText.slice(0, 12000);
+  const fullContext = await buildSmartCommitContext(root, st, scope);
 
   const langMap = {
     'zh-CN': 'Simplified Chinese (简体中文)',
@@ -705,44 +837,62 @@ export async function generateCommitMessage(repoPath) {
   const langInstruction = langMap[language] || language;
 
   if (baseUrl) {
-    const apiBase = /\/v1$/i.test(baseUrl) ? baseUrl : `${baseUrl}/v1`;
-    const sysPrompt = `You are a git commit message generator. Write a concise, clear Conventional Commits message (e.g. feat: ..., fix: ..., refactor: ...). Write the commit description in ${langInstruction}. Output ONLY the commit message text without markdown fences.`;
-    const userPrompt = `Generate a commit message for this git diff:\n\n${clippedDiff}`;
+    const apiBase = normalizeApiBase(baseUrl);
+    const sysPrompt = `You are a senior software engineer writing a precise git commit message.
+Rules:
+1. Read EVERY changed file in the list, --stat summary, and detailed diffs before answering. Do not focus only on the first file.
+2. Follow Conventional Commits (e.g. feat: ..., fix: ..., refactor: ..., docs: ..., chore: ...).
+3. Write the description in ${langInstruction}.
+4. Keep the first line concise and accurate (covering the overall change across all files). If there are multiple meaningful changes across different modules/files, add brief bullet points after a blank line.
+5. Output ONLY the commit message text without markdown fences or explanations.`;
+    const userPrompt = `Generate an accurate commit message for ALL of the following changes:\n\n${fullContext}`;
     const cleanMsg = (txt) => String(txt || '').replace(/^```[\w]*\n?|\n?```$/g, '').trim();
 
     const extractResponsesText = (data) => {
       if (typeof data?.output_text === 'string' && data.output_text.trim()) return data.output_text;
       if (Array.isArray(data?.output)) {
+        const texts = [];
         for (const item of data.output) {
-          if (typeof item?.text === 'string' && item.text.trim()) return item.text;
+          if (item?.type === 'reasoning') continue;
+          if (typeof item?.text === 'string' && item.text.trim()) texts.push(item.text);
           if (Array.isArray(item?.content)) {
             for (const c of item.content) {
-              if (typeof c?.text === 'string' && c.text.trim()) return c.text;
+              if ((c?.type === 'output_text' || c?.type === 'text' || !c?.type) && typeof c?.text === 'string' && c.text.trim()) {
+                texts.push(c.text);
+              }
             }
           }
         }
+        if (texts.length) return texts.join('\n');
       }
       return '';
     };
 
-    const tryChatCompletions = async () => {
+    const tryChatCompletions = async (includeReasoning = true) => {
       const headers = { 'Content-Type': 'application/json' };
       if (apiKey) headers['Authorization'] = `Bearer ${apiKey}`;
+      const body = {
+        model,
+        temperature: 0.2,
+        messages: [
+          { role: 'system', content: sysPrompt },
+          { role: 'user', content: userPrompt }
+        ]
+      };
+      if (includeReasoning && reasoningEffort !== 'auto') {
+        body.reasoning_effort = reasoningEffort;
+      }
       const res = await fetch(`${apiBase}/chat/completions`, {
         method: 'POST',
         headers,
-        body: JSON.stringify({
-          model,
-          temperature: 0.2,
-          messages: [
-            { role: 'system', content: sysPrompt },
-            { role: 'user', content: userPrompt }
-          ]
-        }),
-        signal: AbortSignal.timeout(30000)
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(90000)
       });
       if (!res.ok) {
         const errText = await res.text().catch(() => '');
+        if (includeReasoning && reasoningEffort !== 'auto' && res.status === 400 && /reasoning_effort|reasoning|unsupported/i.test(errText) && !/gateway_protocol_policy_denied/i.test(errText)) {
+          return tryChatCompletions(false);
+        }
         const err = new Error(`AI 接口返回错误 (${res.status}): ${errText.slice(0, 200)}`);
         err.status = res.status;
         err.body = errText;
@@ -773,24 +923,31 @@ export async function generateCommitMessage(repoPath) {
       return finalText || deltaAcc;
     };
 
-    const tryResponses = async (useStream = false) => {
+    const tryResponses = async (useStream = false, includeReasoning = true) => {
       const headers = { 'Content-Type': 'application/json' };
       if (apiKey) headers['Authorization'] = `Bearer ${apiKey}`;
+      const body = {
+        model,
+        instructions: sysPrompt,
+        input: userPrompt,
+        ...(useStream ? { stream: true } : {})
+      };
+      if (includeReasoning && reasoningEffort !== 'auto') {
+        body.reasoning = { effort: reasoningEffort };
+      }
       const res = await fetch(`${apiBase}/responses`, {
         method: 'POST',
         headers,
-        body: JSON.stringify({
-          model,
-          instructions: sysPrompt,
-          input: userPrompt,
-          ...(useStream ? { stream: true } : {})
-        }),
-        signal: AbortSignal.timeout(30000)
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(90000)
       });
       if (!res.ok) {
         const errText = await res.text().catch(() => '');
         if (!useStream && res.status === 400 && /stream/i.test(errText)) {
-          return tryResponses(true);
+          return tryResponses(true, includeReasoning);
+        }
+        if (includeReasoning && reasoningEffort !== 'auto' && res.status === 400 && /reasoning|effort|unsupported/i.test(errText) && !/gateway_protocol_policy_denied/i.test(errText)) {
+          return tryResponses(useStream, false);
         }
         const err = new Error(`AI 接口返回错误 (${res.status}): ${errText.slice(0, 200)}`);
         err.status = res.status;
@@ -806,7 +963,7 @@ export async function generateCommitMessage(repoPath) {
       return cleanMsg(extractResponsesText(data));
     };
 
-    const tryAnthropicMessages = async () => {
+    const tryAnthropicMessages = async (includeThinking = true) => {
       const headers = {
         'Content-Type': 'application/json',
         'anthropic-version': '2023-06-01'
@@ -815,30 +972,42 @@ export async function generateCommitMessage(repoPath) {
         headers['x-api-key'] = apiKey;
         headers['Authorization'] = `Bearer ${apiKey}`;
       }
+      const budgetMap = { low: 1024, medium: 4096, high: 8192, xhigh: 16384 };
+      const body = {
+        model,
+        max_tokens: 1024,
+        system: sysPrompt,
+        messages: [{ role: 'user', content: userPrompt }]
+      };
+      if (includeThinking && budgetMap[reasoningEffort]) {
+        const budget = budgetMap[reasoningEffort];
+        body.thinking = { type: 'enabled', budget_tokens: budget };
+        body.max_tokens = budget + 1024;
+      }
       const res = await fetch(`${apiBase}/messages`, {
         method: 'POST',
         headers,
-        body: JSON.stringify({
-          model,
-          max_tokens: 512,
-          system: sysPrompt,
-          messages: [{ role: 'user', content: userPrompt }]
-        }),
-        signal: AbortSignal.timeout(30000)
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(90000)
       });
       if (!res.ok) {
         const errText = await res.text().catch(() => '');
+        if (includeThinking && budgetMap[reasoningEffort] && res.status === 400 && /thinking|budget|unsupported/i.test(errText) && !/gateway_protocol_policy_denied/i.test(errText)) {
+          return tryAnthropicMessages(false);
+        }
         const err = new Error(`AI 接口返回错误 (${res.status}): ${errText.slice(0, 200)}`);
         err.status = res.status;
         err.body = errText;
         throw err;
       }
       const data = await res.json();
-      const textBlock = Array.isArray(data?.content) ? data.content.find(c => typeof c?.text === 'string') : null;
+      const textBlock = Array.isArray(data?.content)
+        ? data.content.find(c => (c?.type === 'text' || !c?.type) && typeof c?.text === 'string')
+        : null;
       return cleanMsg(textBlock?.text);
     };
 
-    const attempts = [tryResponses, tryChatCompletions, tryAnthropicMessages];
+    const attempts = [() => tryResponses(false, true), () => tryChatCompletions(true), () => tryAnthropicMessages(true)];
     let lastErr = null;
     for (const fn of attempts) {
       try {
