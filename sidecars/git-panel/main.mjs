@@ -303,7 +303,7 @@ async function pollCdp() {
       } else {
         try {
           const chk = await clients.get(target.id).client.send('Runtime.evaluate', {
-            expression: `Boolean(globalThis.__agyGit?.version === '1.9.0')`,
+            expression: `Boolean(globalThis.__agyGit?.version === '1.9.1')`,
             returnByValue: true
           });
           if (chk?.result?.value !== true) {

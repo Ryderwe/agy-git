@@ -1,5 +1,5 @@
 (() => {
-  if (globalThis.__agyGit?.version === '1.9.0') return;
+  if (globalThis.__agyGit?.version === '1.9.1') return;
   try { globalThis.__agyGit?.dispose?.(); } catch {}
 
   const STYLE_ID = 'agy-git-styles';
@@ -1711,7 +1711,7 @@
   }, 2000);
 
   globalThis.__agyGit = {
-    version: '1.9.0',
+    version: '1.9.1',
     dispose() {
       clearInterval(timer);
       document.removeEventListener('click', docClickHandler);

@@ -664,6 +664,48 @@ function normalizeApiBase(rawUrl) {
   return /\/v1$/i.test(clean) ? clean : `${clean}/v1`;
 }
 
+function isRetryableNetworkError(err) {
+  if (!err) return false;
+  const code = String(err.cause?.code || err.code || '');
+  const msg = String(err.message || '') + ' ' + String(err.cause?.message || '');
+  if (/ECONNRESET|ETIMEDOUT|ECONNREFUSED|EPIPE|EAI_AGAIN|ENOTFOUND|UND_ERR_SOCKET|UND_ERR_CONNECT_TIMEOUT|UND_ERR_HEADERS_TIMEOUT|UND_ERR_BODY_TIMEOUT|other side closed/i.test(code + ' ' + msg)) {
+    return true;
+  }
+  return err.name === 'TypeError' && /fetch failed|terminated/i.test(msg);
+}
+
+async function fetchWithRetry(url, options = {}, { attempts = 3, timeoutMs = 90000 } = {}) {
+  let lastErr = null;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      const headers = { ...(options.headers || {}), Connection: 'close' };
+      const res = await fetch(url, {
+        ...options,
+        headers,
+        signal: AbortSignal.timeout(timeoutMs)
+      });
+      if ([502, 503, 504, 520, 522, 524].includes(res.status) && i < attempts - 1) {
+        await res.text().catch(() => {});
+        await new Promise(r => setTimeout(r, 400 * (i + 1)));
+        continue;
+      }
+      return res;
+    } catch (err) {
+      lastErr = err;
+      if (i < attempts - 1 && isRetryableNetworkError(err)) {
+        await new Promise(r => setTimeout(r, 400 * (i + 1)));
+        continue;
+      }
+      const detail = err?.cause?.code || err?.cause?.message || '';
+      if (detail && !String(err?.message || '').includes(detail)) {
+        throw new Error(`${err.message} (${detail})`);
+      }
+      throw err;
+    }
+  }
+  throw lastErr || new Error('网络请求失败');
+}
+
 export async function fetchAiModels({ baseUrl = '', apiKey = '' } = {}) {
   const saved = loadSettings().ai || {};
   const rawBase = String(baseUrl || saved.baseUrl || (apiKey || saved.apiKey || process.env.OPENAI_API_KEY ? 'https://api.openai.com/v1' : '')).trim();
@@ -675,11 +717,10 @@ export async function fetchAiModels({ baseUrl = '', apiKey = '' } = {}) {
     headers['Authorization'] = `Bearer ${key}`;
     headers['x-api-key'] = key;
   }
-  const res = await fetch(`${apiBase}/models`, {
+  const res = await fetchWithRetry(`${apiBase}/models`, {
     method: 'GET',
-    headers,
-    signal: AbortSignal.timeout(20000)
-  });
+    headers
+  }, { attempts: 3, timeoutMs: 25000 });
   if (!res.ok) {
     const errText = await res.text().catch(() => '');
     throw new Error(`拉取模型失败 (${res.status}): ${errText.slice(0, 200)}`);
@@ -882,12 +923,11 @@ Rules:
       if (includeReasoning && reasoningEffort !== 'auto') {
         body.reasoning_effort = reasoningEffort;
       }
-      const res = await fetch(`${apiBase}/chat/completions`, {
+      const res = await fetchWithRetry(`${apiBase}/chat/completions`, {
         method: 'POST',
         headers,
-        body: JSON.stringify(body),
-        signal: AbortSignal.timeout(90000)
-      });
+        body: JSON.stringify(body)
+      }, { attempts: 3, timeoutMs: 90000 });
       if (!res.ok) {
         const errText = await res.text().catch(() => '');
         if (includeReasoning && reasoningEffort !== 'auto' && res.status === 400 && /reasoning_effort|reasoning|unsupported/i.test(errText) && !/gateway_protocol_policy_denied/i.test(errText)) {
@@ -935,12 +975,11 @@ Rules:
       if (includeReasoning && reasoningEffort !== 'auto') {
         body.reasoning = { effort: reasoningEffort };
       }
-      const res = await fetch(`${apiBase}/responses`, {
+      const res = await fetchWithRetry(`${apiBase}/responses`, {
         method: 'POST',
         headers,
-        body: JSON.stringify(body),
-        signal: AbortSignal.timeout(90000)
-      });
+        body: JSON.stringify(body)
+      }, { attempts: 3, timeoutMs: 90000 });
       if (!res.ok) {
         const errText = await res.text().catch(() => '');
         if (!useStream && res.status === 400 && /stream/i.test(errText)) {
@@ -984,12 +1023,11 @@ Rules:
         body.thinking = { type: 'enabled', budget_tokens: budget };
         body.max_tokens = budget + 1024;
       }
-      const res = await fetch(`${apiBase}/messages`, {
+      const res = await fetchWithRetry(`${apiBase}/messages`, {
         method: 'POST',
         headers,
-        body: JSON.stringify(body),
-        signal: AbortSignal.timeout(90000)
-      });
+        body: JSON.stringify(body)
+      }, { attempts: 3, timeoutMs: 90000 });
       if (!res.ok) {
         const errText = await res.text().catch(() => '');
         if (includeThinking && budgetMap[reasoningEffort] && res.status === 400 && /thinking|budget|unsupported/i.test(errText) && !/gateway_protocol_policy_denied/i.test(errText)) {
@@ -1010,14 +1048,22 @@ Rules:
     const attempts = [() => tryResponses(false, true), () => tryChatCompletions(true), () => tryAnthropicMessages(true)];
     let lastErr = null;
     for (const fn of attempts) {
-      try {
-        const content = await fn();
-        if (content) return { message: content, source: 'custom-ai' };
-      } catch (err) {
-        lastErr = err;
-        const body = String(err.body || err.message || '');
-        const retryable = err.status === 400 || err.status === 404 || err.status === 405 || body.includes('gateway_protocol_policy_denied');
-        if (!retryable) throw err;
+      for (let retry = 0; retry < 3; retry++) {
+        try {
+          const content = await fn();
+          if (content) return { message: content, source: 'custom-ai' };
+          break;
+        } catch (err) {
+          lastErr = err;
+          if (retry < 2 && isRetryableNetworkError(err)) {
+            await new Promise(r => setTimeout(r, 400 * (retry + 1)));
+            continue;
+          }
+          const body = String(err.body || err.message || '');
+          const retryable = err.status === 400 || err.status === 404 || err.status === 405 || body.includes('gateway_protocol_policy_denied');
+          if (!retryable) throw err;
+          break;
+        }
       }
     }
     throw lastErr || new Error('AI 未返回有效提交消息');
